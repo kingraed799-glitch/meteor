@@ -32,7 +32,7 @@ import java.util.UUID;
 public class MeteorSkill {
     private static final ResourceLocation WAND = new ResourceLocation("godwand", "god_wand");
     private static final int COOLDOWN = 20 * 20;
-    static final int CHARGE_TICKS = 30;
+    static final int CHARGE_TICKS = 50;
     static final int FALL_TICKS = 40;
     private static final int SHOWER_COUNT = 16;
     private static final double RANGE = 64.0D;

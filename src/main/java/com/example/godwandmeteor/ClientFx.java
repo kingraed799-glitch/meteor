@@ -93,22 +93,7 @@ public class ClientFx {
     }
 
     private static void summon(Scene s) {
-        float open = Math.min(s.age / (float) CHARGE, 1.0F);
         double spin = s.age * 0.08D;
-        // three counter-rotating circles and a six-pointed star in the sky
-        ring(s, ORANGE, s.sky, 18.0D * open, 120, spin);
-        ring(s, RED, s.sky, 15.0D * open, 96, -spin);
-        ring(s, RED, s.sky, 8.0D * open, 54, -spin * 1.5D);
-        ring(s, ORANGE, s.sky, 4.0D * open, 28, spin * 2.0D);
-        if (s.age % 2 == 0) {
-            for (int i = 0; i < 6; i++) {
-                Vec3 a = onCircle(s.sky, 8.0D * open, spin + i * Math.PI / 3);
-                Vec3 b = onCircle(s.sky, 8.0D * open, spin + (i + 2) * Math.PI / 3);
-                for (int k = 0; k < 12; k++) {
-                    add(s, ORANGE, a.lerp(b, k / 12.0D), Vec3.ZERO);
-                }
-            }
-        }
         ring(s, ParticleTypes.SMALL_FLAME, s.target.add(0, 0.2D, 0), 7.0D, 32, spin);
 
         Entity caster = s.level.getEntity(s.casterId);
@@ -267,18 +252,116 @@ public class ClientFx {
         }
     }
 
-    /** White-orange flash on impact. */
+    /** Cinematic bars, then a white frame, a dark frame and a fading orange flash on impact. */
     @SubscribeEvent
     public static void onGui(RenderGuiEvent.Post event) {
         Entity viewer = Minecraft.getInstance().player;
         for (Scene s : SCENES) {
-            float t = s.age + event.getPartialTick() - IMPACT;
-            if (s.small || viewer == null || t < 0 || t > 12 || viewer.position().distanceTo(s.target) > 80) {
+            if (s.small || viewer == null || viewer.position().distanceTo(s.target) > 90) {
                 continue;
             }
-            int alpha = (int) (170 * (1.0F - t / 12.0F));
-            event.getGuiGraphics().fill(0, 0, event.getWindow().getGuiScaledWidth(),
-                    event.getWindow().getGuiScaledHeight(), (alpha << 24) | 0xFFD9A0);
+            int width = event.getWindow().getGuiScaledWidth();
+            int height = event.getWindow().getGuiScaledHeight();
+            float age = s.age + event.getPartialTick();
+            float bars = Mth.clamp(Math.min(age / 10.0F, (IMPACT + 30 - age) / 10.0F), 0.0F, 1.0F);
+            int bar = (int) (height * 0.11F * bars);
+            event.getGuiGraphics().fill(0, 0, width, bar, 0xFF000000);
+            event.getGuiGraphics().fill(0, height - bar, width, height, 0xFF000000);
+
+            float t = age - IMPACT;
+            if (t >= 0 && t < 2) {
+                event.getGuiGraphics().fill(0, 0, width, height, 0xE6FFFFFF);
+            } else if (t >= 2 && t < 4) {
+                event.getGuiGraphics().fill(0, 0, width, height, 0xC0100000);
+            } else if (t >= 4 && t < 18) {
+                int alpha = (int) (170 * (1.0F - (t - 4) / 14.0F));
+                event.getGuiGraphics().fill(0, 0, width, height, (alpha << 24) | 0xFF9A40);
+            }
+            break;
+        }
+    }
+
+    /** The view widens while the meteor falls and punches out on impact. */
+    @SubscribeEvent
+    public static void onFov(ViewportEvent.ComputeFov event) {
+        for (Scene s : SCENES) {
+            if (s.small || s.age < CHARGE) {
+                continue;
+            }
+            float age = s.age + (float) event.getPartialTick();
+            double extra = age < IMPACT
+                    ? 8.0D * (age - CHARGE) / (IMPACT - CHARGE)
+                    : 22.0D * Math.max(0, 1.0F - (age - IMPACT) / 20.0F);
+            event.setFOV(event.getFOV() + extra);
+            break;
+        }
+    }
+
+    /** Portal in the sky, rune circle on the ground, light beam and shockwave dome. */
+    @SubscribeEvent
+    public static void onRenderGlow(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            return;
+        }
+        PoseStack pose = event.getPoseStack();
+        Vec3 camera = event.getCamera().getPosition();
+        for (Scene s : SCENES) {
+            if (s.small || s.level != Minecraft.getInstance().level) {
+                continue;
+            }
+            float age = s.age + event.getPartialTick();
+            Vec3 sky = s.sky.subtract(camera);
+            Vec3 ground = s.target.subtract(camera).add(0, 0.15D, 0);
+            float open = Math.min(age / (CHARGE * 0.7F), 1.0F);
+            float back = open - 1.0F;
+            float scale = 1.0F + 2.70158F * back * back * back + 1.70158F * back * back; // overshoot
+            float fade = Mth.clamp((IMPACT + 30 - age) / 20.0F, 0.0F, 1.0F);
+            double radius = 17.0D * scale * (0.3D + 0.7D * fade);
+
+            pose.pushPose();
+            pose.translate(sky.x, sky.y, sky.z);
+            Portal.begin(false);
+            Portal.voidDisc(pose, radius * 0.72D, 0.9F * fade);
+            Portal.end();
+            Portal.begin(true);
+            Portal.circle(pose, radius, age, fade);
+            pose.translate(0, 2.5D, 0);
+            Portal.circle(pose, radius * 0.6D, -age * 1.6F, fade * 0.6F);
+            pose.translate(0, 2.5D, 0);
+            Portal.circle(pose, radius * 0.35D, age * 2.2F, fade * 0.5F);
+            Portal.end();
+            pose.popPose();
+
+            Portal.begin(true);
+            pose.pushPose();
+            pose.translate(ground.x, ground.y, ground.z);
+            Portal.circle(pose, 8.0D * scale, -age * 0.8F, 0.8F * fade);
+            pose.popPose();
+
+            if (age < IMPACT) {
+                // thin guiding beam that thickens as the meteor arrives
+                float near = Mth.clamp((age - CHARGE) / (IMPACT - CHARGE), 0.0F, 1.0F);
+                Portal.beam(pose, sky, ground, 1.0D + near * 4.0D, 0.3D + near * 2.0D, 0xFF6010,
+                        0.12F + near * 0.2F);
+                if (age >= CHARGE) {
+                    Vec3 meteor = s.meteorAt(age).subtract(camera);
+                    pose.pushPose();
+                    pose.translate(meteor.x, meteor.y, meteor.z);
+                    Portal.sphere(pose, 5.0D, false, 0xFF7010, 0.22F);
+                    Portal.sphere(pose, 6.5D + Math.sin(age) * 0.4D, false, 0xFF2000, 0.10F);
+                    pose.popPose();
+                }
+            } else {
+                float t = age - IMPACT;
+                float out = Math.max(0, 1.0F - t / 24.0F);
+                Portal.beam(pose, ground, ground.add(0, 60.0D, 0), 6.0D * out + 0.1D, 2.0D * out, 0xFFD080, 0.6F * out);
+                pose.pushPose();
+                pose.translate(ground.x, ground.y, ground.z);
+                Portal.sphere(pose, 2.0D + t * 1.4D, true, 0xFFB050, 0.35F * out);
+                Portal.ring(pose, t * 1.9D, t * 1.9D + 3.0D, 0xFFE0A0, 0.8F * out, 0);
+                pose.popPose();
+            }
+            Portal.end();
         }
     }
 
