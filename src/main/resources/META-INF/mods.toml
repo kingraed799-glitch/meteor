@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="godwand_meteor"
+version="3.0.0"
+displayName="God Wand: Meteor"
+description='''Adds a Meteor ability to the God Wand.'''
+
+[[dependencies.godwand_meteor]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.godwand_meteor]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.godwand_meteor]]
+modId="godwand"
+mandatory=true
+versionRange="[1.11.0,)"
+ordering="AFTER"
+side="BOTH"

@@ -1,0 +1,7 @@
+{
+  "key.godwand_meteor.cast": "Meteor",
+  "key.categories.godwand_meteor": "God Wand: Meteor",
+  "message.godwand_meteor.cast": "Meteor!",
+  "message.godwand_meteor.cooldown": "Meteor: %ss",
+  "message.godwand_meteor.no_target": "Aim at the ground or a block"
+}
